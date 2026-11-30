@@ -1,0 +1,39 @@
+name: Windows x64 package
+on:
+  push:
+    branches: [development/windows-x64-package]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish ChatPlatform.csproj -c Release -r win-x64 --self-contained true -o "${{ runner.temp }}/ChatPlatform"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "${{ runner.temp }}/ChatPlatform"
+          if (!(Test-Path "$dir/ChatPlatform.exe")) { throw "Executable missing" }
+          @'
+          @echo off
+          cd /d "%~dp0"
+          set "ASPNETCORE_ENVIRONMENT=Production"
+          set "ASPNETCORE_URLS=http://127.0.0.1:8080"
+          set "CHATPLATFORM_DATA_DIR=%LOCALAPPDATA%\ChatPlatform\data"
+          set "ConnectionStrings__DefaultConnection=Data Source=%CHATPLATFORM_DATA_DIR%\platform.db"
+          set "CHATPLATFORM_ALLOW_EPHEMERAL_DB=false"
+          if not exist "%CHATPLATFORM_DATA_DIR%" mkdir "%CHATPLATFORM_DATA_DIR%"
+          ChatPlatform.exe
+          pause
+          '@ | Set-Content "$dir/Start-ChatPlatform.cmd" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatPlatform-win-x64
+          path: ${{ runner.temp }}/ChatPlatform
+          if-no-files-found: error
