@@ -70,9 +70,11 @@ public sealed class CustomerBusinessIdentityController(PlatformDbContext db,Busi
         Response.Headers["Cache-Control"]="no-store";
         if(!ValidScope(request.Source,request.Operation))return BadRequest();
         // Revocation is permitted even after the associated channel is disabled.
+        // توليد المعرّف قبل الاستعلام لضمان توافق SQLite.
+        var revision=Guid.NewGuid();
         var affected=await Rows(id).Where(x=>x.Source==request.Source&&x.Operation==request.Operation&&!x.Revoked)
             .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Revoked,true).SetProperty(x=>x.ProtectedReference,"")
-                .SetProperty(x=>x.Revision,Guid.NewGuid()),ct);
+                .SetProperty(x=>x.Revision,revision),ct);
         if(affected==0)return NotFound();
         log.LogInformation("Customer binding revoked tenant={Tenant} conversation={Conversation} actor={Actor}",Tenant,id,User.Identity!.Name);
         return NoContent();
